@@ -1,4 +1,4 @@
-#include <GL/glew.h>
+#include <glad/gl.h>
 
 #include "TextureImportDialog.hpp"
 #include "TextureImportPopupDismiss.hpp"
@@ -4246,6 +4246,7 @@ TexturePreviewCanvas::TexturePreviewCanvas(wxWindow* parent, const wxGLAttribute
 TexturePreviewCanvas::~TexturePreviewCanvas()
 {
     if (m_context) {
+        release_gdk_gl_context();
         SetCurrent(*m_context);
         for (unsigned int id : {m_reset_icon_tex, m_reset_icon_hover_tex,
                                 m_reset_icon_dark_tex, m_reset_icon_dark_hover_tex,
@@ -4569,11 +4570,10 @@ void TexturePreviewCanvas::ensure_gl_ready()
 {
     if (m_gl_initialized) return;
 
-    glewExperimental = GL_TRUE;
-    GLenum err = glewInit();
-    if (err != GLEW_OK) {
-        BOOST_LOG_TRIVIAL(error) << "TexturePreviewCanvas: glewInit failed: "
-                                 << glewGetErrorString(err);
+    // GLAD's function pointers are process-wide; init_opengl() loads them once
+    // (via EGL on native Wayland, GLX otherwise) and is a no-op afterwards.
+    if (!wxGetApp().init_opengl()) {
+        BOOST_LOG_TRIVIAL(error) << "TexturePreviewCanvas: OpenGL loader init failed";
         return;
     }
     while (glGetError() != GL_NO_ERROR) {}
@@ -4604,6 +4604,7 @@ void TexturePreviewCanvas::present()
 {
     if (!IsShownOnScreen() || !m_context)
         return;
+    release_gdk_gl_context();
     SetCurrent(*m_context);
     ensure_gl_ready();
     if (!m_gl_initialized)

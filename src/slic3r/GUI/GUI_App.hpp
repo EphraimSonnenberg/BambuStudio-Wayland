@@ -164,7 +164,7 @@ class GizmoObjectManipulation;
 static wxString dots("...", wxConvUTF8);
 
 // Does our wxWidgets version support markup?
-#if wxUSE_MARKUP && wxCHECK_VERSION(3, 1, 1)
+#if wxUSE_MARKUP
     #define SUPPORTS_MARKUP
 #endif
 
@@ -289,6 +289,8 @@ private:
     HomeGlWait      m_home_gl_wait{ HomeGlWait::Idle };
     bool            m_home_gl_slow_bootup{ false };
     bool            m_home_gl_init_ran{ false };
+    int             m_home_gl_retries{ 0 };            // Linux: deferred GL init retries while the surface is not mapped
+    bool            m_home_gl_restore_triggered{ false };
     wxTimer         m_home_gl_timer;
     void            begin_home_gl_wait(bool slow_bootup);
     void            on_home_shell_painted();

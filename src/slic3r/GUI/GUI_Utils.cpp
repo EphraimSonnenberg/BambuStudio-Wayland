@@ -13,7 +13,12 @@
     #include <wx/msw/registry.h>
 #endif // _WIN32
 
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+#endif
+
 #include <wx/toplevel.h>
+#include <wx/glcanvas.h>
 #include <wx/sizer.h>
 #include <wx/checkbox.h>
 #include <wx/dcclient.h>
@@ -149,10 +154,6 @@ void on_window_geometry(wxTopLevelWindow *tlw, std::function<void()> callback)
 #endif
 }
 
-#if !wxVERSION_EQUAL_OR_GREATER_THAN(3,1,3)
-wxDEFINE_EVENT(EVT_DPI_CHANGED_SLICER, DpiChangedEvent);
-#endif // !wxVERSION_EQUAL_OR_GREATER_THAN
-
 #ifdef _WIN32
 template<class F> typename F::FN winapi_get_function(const wchar_t *dll, const char *fn_name) {
     static HINSTANCE dll_handle = LoadLibraryExW(dll, nullptr, 0);
@@ -268,12 +269,7 @@ bool check_dark_mode() {
         return value <= 0;
     }
 #endif
-#if wxCHECK_VERSION(3,1,3)
     return wxSystemSettings::GetAppearance().IsDark();
-#else
-    const unsigned luma = wxGetApp().get_colour_approx_luma(wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW));
-    return luma < 128;
-#endif
 }
 
 
@@ -635,6 +631,92 @@ wxString get_printer_short_display_name(const wxString &full_name)
         return wxString::Format(_L("Bambu Lab %s"), name);
     return name;
 }
+bool release_gdk_gl_context()
+{
+#ifdef __WXGTK3__
+    if (gdk_gl_context_get_current() != nullptr) {
+        gdk_gl_context_clear_current();
+        return true;
+    }
+#endif
+    return false;
+}
+
+#ifdef __WXGTK3__
+static wxGLCanvas*    s_gl_canvas = nullptr;
+static wxGLContext*   s_gl_ctx    = nullptr;
+static GdkFrameClock* s_gl_clock  = nullptr;
+
+static void on_toplevel_after_paint(GdkFrameClock*, gpointer)
+{
+    if (gdk_gl_context_get_current() == nullptr)
+        return;
+    gdk_gl_context_clear_current();
+    if (s_gl_canvas != nullptr && s_gl_ctx != nullptr)
+        s_gl_canvas->SetCurrent(*s_gl_ctx);
+}
+#endif
+
+void keep_gl_context_current(wxGLCanvas* canvas, wxGLContext* ctx)
+{
+#ifdef __WXGTK3__
+    s_gl_canvas = canvas;
+    s_gl_ctx    = ctx;
+    if (canvas == nullptr || canvas->GetHandle() == nullptr)
+        return;
+    GtkWidget*     top   = gtk_widget_get_toplevel(canvas->GetHandle());
+    GdkFrameClock* clock = top != nullptr ? gtk_widget_get_frame_clock(top) : nullptr;
+    if (clock != nullptr && clock != s_gl_clock) {
+        if (s_gl_clock != nullptr) {
+            g_signal_handlers_disconnect_by_func(s_gl_clock, (gpointer) on_toplevel_after_paint, nullptr);
+            g_object_remove_weak_pointer(G_OBJECT(s_gl_clock), (gpointer*) &s_gl_clock);
+        }
+        s_gl_clock = clock;
+        g_object_add_weak_pointer(G_OBJECT(s_gl_clock), (gpointer*) &s_gl_clock);
+        g_signal_connect_after(clock, "after-paint", G_CALLBACK(on_toplevel_after_paint), nullptr);
+    }
+#endif
+}
+
+void forget_gl_context(wxGLCanvas* canvas)
+{
+#ifdef __WXGTK3__
+    if (s_gl_canvas == canvas) {
+        s_gl_canvas = nullptr;
+        s_gl_ctx    = nullptr;
+    }
+#endif
+}
+
+#ifdef __WXGTK3__
+// Strip the GTK theme button border/padding so a wxBitmapToggleButton (or
+// similar) renders flush against its bitmap. wxGTK 3.3 paints a theme frame
+// around button-derived widgets that would otherwise crowd the bitmap.
+void RemoveButtonBorder(wxWindow* win)
+{
+    GtkWidget* widget = win->GetHandle();
+    // Some wx controls have no real GtkWidget behind them (or not yet).
+    if (!widget || !GTK_IS_WIDGET(widget)) return;
+
+    GtkCssProvider* provider = gtk_css_provider_new();
+    const char* css =
+        "button, entry, spinbutton, spinbutton entry {"
+        "  border: none;"
+        "  outline: none;"
+        "  box-shadow: none;"
+        "  padding: 0px;"
+        "  margin: 0px;"
+        "  min-height: 0px;"
+        "  min-width: 0px;"
+        "  background: none;"
+        "}";
+    gtk_css_provider_load_from_data(provider, css, -1, nullptr);
+    GtkStyleContext* ctx = gtk_widget_get_style_context(widget);
+    gtk_style_context_add_provider(ctx, GTK_STYLE_PROVIDER(provider),
+                                   GTK_STYLE_PROVIDER_PRIORITY_USER);
+    g_object_unref(provider);
+}
+#endif // __WXGTK3__
 
 }
 }

@@ -28,6 +28,8 @@
 
 
 class wxCheckBox;
+class wxGLCanvas;
+class wxGLContext;
 class wxTopLevelWindow;
 class wxRect;
 #ifdef _WIN32
@@ -116,24 +118,6 @@ void update_dark_config();
 void update_dark_ui(wxWindow* window);
 #endif
 
-#if !wxVERSION_EQUAL_OR_GREATER_THAN(3,1,3)
-struct DpiChangedEvent : public wxEvent {
-    int dpi;
-    wxRect rect;
-
-    DpiChangedEvent(wxEventType eventType, int dpi, wxRect rect)
-        : wxEvent(0, eventType), dpi(dpi), rect(rect)
-    {}
-
-    virtual wxEvent *Clone() const
-    {
-        return new DpiChangedEvent(*this);
-    }
-};
-
-wxDECLARE_EVENT(EVT_DPI_CHANGED_SLICER, DpiChangedEvent);
-#endif // !wxVERSION_EQUAL_OR_GREATER_THAN
-
 extern std::deque<wxDialog*> dialogStack;
 // When true, DPIDialog::EndModal bypasses the top-only guard so every nested
 // modal loop can be flagged to exit in one pass (used during app shutdown).
@@ -174,7 +158,6 @@ public:
 //        recalc_font();
 
 #ifndef __WXOSX__
-#if wxVERSION_EQUAL_OR_GREATER_THAN(3,1,3)
         this->Bind(wxEVT_DPI_CHANGED, [this](wxDPIChangedEvent& evt) {
 	            m_scale_factor = (float)evt.GetNewDPI().x / (float)DPI_DEFAULT;
 	            m_new_font_point_size = get_default_font_for_dpi(this, evt.GetNewDPI().x).GetPointSize();
@@ -187,19 +170,6 @@ public:
 	            if (do_rescale)
 	                rescale(wxRect());
             });
-#else
-        this->Bind(EVT_DPI_CHANGED_SLICER, [this](const DpiChangedEvent& evt) {
-            m_scale_factor = (float)evt.dpi / (float)DPI_DEFAULT;
-
-            m_new_font_point_size = get_default_font_for_dpi(this, evt.dpi).GetPointSize();
-
-            if (!m_can_rescale)
-                return;
-
-            if (m_force_rescale || is_new_scale_factor())
-                rescale(evt.rect);
-            });
-#endif // wxVERSION_EQUAL_OR_GREATER_THAN
 #endif // no __WXOSX__
 
         this->Bind(wxEVT_MOVE_START, [this](wxMoveEvent& event)
@@ -336,12 +306,6 @@ private:
         this->Freeze();
 
         m_force_rescale = false;
-#if !wxVERSION_EQUAL_OR_GREATER_THAN(3,1,3)
-        // rescale fonts of all controls
-        scale_controls_fonts(this, m_new_font_point_size);
-        // rescale current window font
-        scale_win_font(this, m_new_font_point_size);
-#endif // wxVERSION_EQUAL_OR_GREATER_THAN
 
         // set normal application font as a current window font
         m_normal_font = this->GetFont();
@@ -611,6 +575,23 @@ wxString get_printer_short_display_name(const wxString &full_name);
 
 bool load_image(const std::string& filename, wxImage &image);
 bool generate_image(const std::string &filename, wxImage &image, wxSize img_size, int method = GERNERATE_IMAGE_RESIZE);
+
+#ifdef __WXGTK3__
+void RemoveButtonBorder(wxWindow* win);
+#endif
+
+// GTK 3 remembers which GdkGLContext it made current and skips eglMakeCurrent()
+// when it thinks that context is still current. Once GTK paints a window with GL
+// (on Wayland, as soon as e.g. WebKit asks for GL), making a wxGLContext current
+// behind its back makes that bookkeeping wrong: GTK then paints with our context
+// and we draw with GTK's. Call this before making a wxGLContext current.
+// Returns true if GTK had a context current (the caller must then call SetCurrent()).
+bool release_gdk_gl_context();
+// After every GTK paint of the canvas' toplevel, hand the GL context back to
+// (canvas, ctx) if GTK left its own one current, so that GL calls made outside
+// of GLCanvas3D::render() don't end up in GTK's context.
+void keep_gl_context_current(wxGLCanvas* canvas, wxGLContext* ctx);
+void forget_gl_context(wxGLCanvas* canvas);
 
 }}
 

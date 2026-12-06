@@ -1,4 +1,4 @@
-#include <GL/glew.h> // must precede any gl.h
+#include <glad/gl.h> // must precede any gl.h
 
 #include <algorithm>
 #include <array>
@@ -15,6 +15,7 @@
 // this proven order first, then our own light header last, so the chain parses against a clean prologue.
 // clang-format off
 #include "GUI_App.hpp"
+#include "GUI_Utils.hpp"
 #include "Plater.hpp"
 #include "PartPlate.hpp"
 #include "GLCanvas3D.hpp"
@@ -214,6 +215,7 @@ void ModelPreview::on_paint()
 {
     if (!m_canvas || !m_canvas->IsShownOnScreen()) return;
     wxPaintDC dc(m_canvas);
+    release_gdk_gl_context();
     m_canvas->SetCurrent(*m_ctx);
 
     // Clear any error already queued in the borrowed context so the glsafe checks flag only our calls.

@@ -1,5 +1,6 @@
 #include "libslic3r/libslic3r.h"
 #include "GLCanvas3D.hpp"
+#include "GUI_Utils.hpp"
 #include "WipeTowerPlacement.hpp"
 #include "Overview/AssemblyStepsUtils.hpp"
 #include "Overview/OverviewUtils.hpp"
@@ -57,9 +58,12 @@
 #ifdef __APPLE__
 #include "libslic3r/MacUtils.hpp"
 #endif
-#include <GL/glew.h>
+#include <glad/gl.h>
 
 #include <wx/glcanvas.h>
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+#endif
 #include <wx/bitmap.h>
 #include <wx/dcmemory.h>
 #include <wx/image.h>
@@ -1623,6 +1627,12 @@ GLCanvas3D::GLCanvas3D(wxGLCanvas* canvas, Bed3D &bed)
     }
     m_timer_set_color.Bind(wxEVT_TIMER, &GLCanvas3D::on_set_color_timer, this);
     m_render_fallback_timer.Bind(wxEVT_TIMER, &GLCanvas3D::on_render_fallback_timer, this);
+    m_swap_retry_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+        if (m_initialized && m_canvas != nullptr && m_canvas->IsShownOnScreen()) {
+            m_dirty = true;
+            render();
+        }
+    });
     load_arrange_settings();
 
     m_selection.set_volumes(&m_volumes.volumes);
@@ -1640,6 +1650,7 @@ GLCanvas3D::GLCanvas3D(wxGLCanvas* canvas, Bed3D &bed)
 
 GLCanvas3D::~GLCanvas3D()
 {
+    forget_gl_context(m_canvas);
     reset_volumes(false);
 
     m_sel_plate_toolbar.del_all_item();
@@ -3360,7 +3371,27 @@ void GLCanvas3D::render(bool only_init)
 
     ogl_manager.unbind_vao();
     ogl_manager.clear_dirty();
-    m_canvas->SwapBuffers();
+    {
+        const bool swapped = m_canvas->SwapBuffers();
+        if (swapped) {
+            m_swap_retry_count = 0;
+        } else if (m_canvas->IsShownOnScreen() && m_swap_retry_count < 100) {
+            // The frame was dropped (on Wayland: canvas surface not ready yet). Keep the
+            // canvas dirty and try again soon; capped so a hidden window cannot spin.
+            ++m_swap_retry_count;
+            m_dirty = true;
+#ifdef __WXGTK__
+            // On Wayland the EGL subsurface only becomes ready (and visible) after the
+            // parent surface commits a frame. Force the toplevel to repaint so that
+            // happens now instead of whenever something else redraws the window.
+            if (GtkWidget* w = m_canvas->GetHandle())
+                if (GtkWidget* top = gtk_widget_get_toplevel(w))
+                    gtk_widget_queue_draw(top);
+#endif
+            if (!m_swap_retry_timer.IsRunning())
+                m_swap_retry_timer.StartOnce(30);
+        }
+    }
 
     for (const auto& cb : m_frame_callback_list) {
         cb();
@@ -8622,10 +8653,13 @@ bool GLCanvas3D::_set_current(bool force_update)
     if (!m_context || !m_canvas) {
         return false;
     }
+    if (release_gdk_gl_context())
+        m_dirty_context = true;
     if (m_dirty_context || force_update) {
         const auto rt = m_canvas->SetCurrent(*m_context);
         if (rt) {
             m_dirty_context = false;
+            keep_gl_context_current(m_canvas, m_context);
         }
         return rt;
     }
