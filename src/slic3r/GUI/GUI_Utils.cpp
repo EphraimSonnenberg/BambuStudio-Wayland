@@ -18,6 +18,7 @@
 #endif
 
 #include <wx/toplevel.h>
+#include <wx/glcanvas.h>
 #include <wx/sizer.h>
 #include <wx/checkbox.h>
 #include <wx/dcclient.h>
@@ -639,6 +640,52 @@ bool release_gdk_gl_context()
     }
 #endif
     return false;
+}
+
+#ifdef __WXGTK3__
+static wxGLCanvas*    s_gl_canvas = nullptr;
+static wxGLContext*   s_gl_ctx    = nullptr;
+static GdkFrameClock* s_gl_clock  = nullptr;
+
+static void on_toplevel_after_paint(GdkFrameClock*, gpointer)
+{
+    if (gdk_gl_context_get_current() == nullptr)
+        return;
+    gdk_gl_context_clear_current();
+    if (s_gl_canvas != nullptr && s_gl_ctx != nullptr)
+        s_gl_canvas->SetCurrent(*s_gl_ctx);
+}
+#endif
+
+void keep_gl_context_current(wxGLCanvas* canvas, wxGLContext* ctx)
+{
+#ifdef __WXGTK3__
+    s_gl_canvas = canvas;
+    s_gl_ctx    = ctx;
+    if (canvas == nullptr || canvas->GetHandle() == nullptr)
+        return;
+    GtkWidget*     top   = gtk_widget_get_toplevel(canvas->GetHandle());
+    GdkFrameClock* clock = top != nullptr ? gtk_widget_get_frame_clock(top) : nullptr;
+    if (clock != nullptr && clock != s_gl_clock) {
+        if (s_gl_clock != nullptr) {
+            g_signal_handlers_disconnect_by_func(s_gl_clock, (gpointer) on_toplevel_after_paint, nullptr);
+            g_object_remove_weak_pointer(G_OBJECT(s_gl_clock), (gpointer*) &s_gl_clock);
+        }
+        s_gl_clock = clock;
+        g_object_add_weak_pointer(G_OBJECT(s_gl_clock), (gpointer*) &s_gl_clock);
+        g_signal_connect_after(clock, "after-paint", G_CALLBACK(on_toplevel_after_paint), nullptr);
+    }
+#endif
+}
+
+void forget_gl_context(wxGLCanvas* canvas)
+{
+#ifdef __WXGTK3__
+    if (s_gl_canvas == canvas) {
+        s_gl_canvas = nullptr;
+        s_gl_ctx    = nullptr;
+    }
+#endif
 }
 
 #ifdef __WXGTK3__

@@ -1684,6 +1684,7 @@ GLCanvas3D::GLCanvas3D(wxGLCanvas* canvas, Bed3D &bed)
 
 GLCanvas3D::~GLCanvas3D()
 {
+    forget_gl_context(m_canvas);
     reset_volumes(false);
 
     m_sel_plate_toolbar.del_all_item();
@@ -8715,6 +8716,7 @@ bool GLCanvas3D::_set_current(bool force_update)
         const auto rt = m_canvas->SetCurrent(*m_context);
         if (rt) {
             m_dirty_context = false;
+            keep_gl_context_current(m_canvas, m_context);
         }
         return rt;
     }

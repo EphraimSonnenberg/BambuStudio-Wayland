@@ -28,6 +28,8 @@
 
 
 class wxCheckBox;
+class wxGLCanvas;
+class wxGLContext;
 class wxTopLevelWindow;
 class wxRect;
 #ifdef _WIN32
@@ -585,6 +587,11 @@ void RemoveButtonBorder(wxWindow* win);
 // and we draw with GTK's. Call this before making a wxGLContext current.
 // Returns true if GTK had a context current (the caller must then call SetCurrent()).
 bool release_gdk_gl_context();
+// After every GTK paint of the canvas' toplevel, hand the GL context back to
+// (canvas, ctx) if GTK left its own one current, so that GL calls made outside
+// of GLCanvas3D::render() don't end up in GTK's context.
+void keep_gl_context_current(wxGLCanvas* canvas, wxGLContext* ctx);
+void forget_gl_context(wxGLCanvas* canvas);
 
 }}
 
