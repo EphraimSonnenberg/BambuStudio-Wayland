@@ -1,5 +1,6 @@
 #include <glad/gl.h>
 #include "SkipPartCanvas.hpp"
+#include "GUI_Utils.hpp"
 
 #include <opencv2/opencv.hpp>
 #include <opencv2/core.hpp>
@@ -46,6 +47,7 @@ void SkipPartCanvas::LoadBackgroundImage(const std::string& path)
     else
         cv::cvtColor(img, rgba, cv::COLOR_BGR2RGBA);
 
+    release_gdk_gl_context();
     SetCurrent(*context_);
 
     if (bg_texture_id_ == 0)
@@ -279,6 +281,7 @@ void SkipPartCanvas::Render()
     constexpr int  checkd_stencil = 2;
     constexpr int  skipped_stencil = 3;
 
+    release_gdk_gl_context();
     SetCurrent(*context_);
     glPushAttrib(GL_ALL_ATTRIB_BITS);
 
@@ -541,6 +544,7 @@ void SkipPartCanvas::EndDrag()
     wxPaintDC dc(this);
     if (!IsShown()) return;
 
+    release_gdk_gl_context();
     SetCurrent(*context_);
 
     Render();

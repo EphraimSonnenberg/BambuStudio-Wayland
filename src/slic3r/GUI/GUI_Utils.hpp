@@ -578,6 +578,14 @@ bool generate_image(const std::string &filename, wxImage &image, wxSize img_size
 void RemoveButtonBorder(wxWindow* win);
 #endif
 
+// GTK 3 remembers which GdkGLContext it made current and skips eglMakeCurrent()
+// when it thinks that context is still current. Once GTK paints a window with GL
+// (on Wayland, as soon as e.g. WebKit asks for GL), making a wxGLContext current
+// behind its back makes that bookkeeping wrong: GTK then paints with our context
+// and we draw with GTK's. Call this before making a wxGLContext current.
+// Returns true if GTK had a context current (the caller must then call SetCurrent()).
+bool release_gdk_gl_context();
+
 }}
 
 #endif

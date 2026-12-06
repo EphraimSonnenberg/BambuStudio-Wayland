@@ -4246,6 +4246,7 @@ TexturePreviewCanvas::TexturePreviewCanvas(wxWindow* parent, const wxGLAttribute
 TexturePreviewCanvas::~TexturePreviewCanvas()
 {
     if (m_context) {
+        release_gdk_gl_context();
         SetCurrent(*m_context);
         for (unsigned int id : {m_reset_icon_tex, m_reset_icon_hover_tex,
                                 m_reset_icon_dark_tex, m_reset_icon_dark_hover_tex,
@@ -4603,6 +4604,7 @@ void TexturePreviewCanvas::present()
 {
     if (!IsShownOnScreen() || !m_context)
         return;
+    release_gdk_gl_context();
     SetCurrent(*m_context);
     ensure_gl_ready();
     if (!m_gl_initialized)

@@ -630,6 +630,17 @@ wxString get_printer_short_display_name(const wxString &full_name)
         return wxString::Format(_L("Bambu Lab %s"), name);
     return name;
 }
+bool release_gdk_gl_context()
+{
+#ifdef __WXGTK3__
+    if (gdk_gl_context_get_current() != nullptr) {
+        gdk_gl_context_clear_current();
+        return true;
+    }
+#endif
+    return false;
+}
+
 #ifdef __WXGTK3__
 // Strip the GTK theme button border/padding so a wxBitmapToggleButton (or
 // similar) renders flush against its bitmap. wxGTK 3.3 paints a theme frame

@@ -1,5 +1,6 @@
 #include "libslic3r/libslic3r.h"
 #include "GLCanvas3D.hpp"
+#include "GUI_Utils.hpp"
 #include "WipeTowerPlacement.hpp"
 #include "Overview/AssemblyStepsUtils.hpp"
 #include "Overview/OverviewUtils.hpp"
@@ -8705,6 +8706,10 @@ bool GLCanvas3D::_set_current(bool force_update)
 {
     if (!m_context || !m_canvas) {
         return false;
+    }
+    if (release_gdk_gl_context()) {
+        gl_debug_log(this, "set_current: released GDK GL context", 0);
+        m_dirty_context = true;
     }
     if (m_dirty_context || force_update) {
         const auto rt = m_canvas->SetCurrent(*m_context);
