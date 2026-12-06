@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - wayland-wx3.3-v2.9.2
+      - master
     paths:
       - 'deps/**'
       - 'src/**'
