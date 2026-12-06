@@ -204,6 +204,7 @@ private:
 
     bool m_gl_initialized{ false };
     wxGLContext* m_context{ nullptr };
+    wxGLCanvas*  m_context_canvas{ nullptr }; // canvas m_context was created for
     GLShadersManager m_shaders_manager;
     uint32_t m_viewport_width{ 0 };
     uint32_t m_viewport_height{ 0 };

@@ -2,6 +2,7 @@
 #include "OpenGLManager.hpp"
 
 #include "GUI.hpp"
+#include "GUI_Utils.hpp"
 #include "I18N.hpp"
 #include "3DScene.hpp"
 
@@ -353,6 +354,11 @@ bool OpenGLManager::init()
 bool OpenGLManager::init_gl(bool popup_error)
 {
     if (!m_gl_initialized) {
+        // init_gl() may be reached from code paths that did not make our context
+        // current (e.g. GCodeViewer::get_renderer()). If GTK left its own GL context
+        // current, the shaders would be created there and be invalid in ours.
+        if (release_gdk_gl_context() && m_context != nullptr && m_context_canvas != nullptr)
+            m_context_canvas->SetCurrent(*m_context);
         int version = 0;
 #if defined(__WXGTK__) && defined(wxHAS_EGL)
         if (Slic3r::GUI::is_running_on_wayland()) {
@@ -472,6 +478,7 @@ wxGLContext* OpenGLManager::init_glcontext(wxGLCanvas& canvas)
 {
     if (m_context == nullptr) {
         m_context = new wxGLContext(&canvas);
+        m_context_canvas = &canvas;
     }
     return m_context;
 }
