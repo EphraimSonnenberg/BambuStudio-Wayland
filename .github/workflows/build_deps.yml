@@ -169,7 +169,14 @@ jobs:
         run: |
             sudo ./BuildLinux.sh -ur
             sudo chown $USER -R ./
-            ./BuildLinux.sh -dfr
+            # GitHub sometimes answers source downloads with HTTP 429. Finished deps are
+            # kept in deps/build, so a retry only continues with what is missing.
+            for wait in 60 180 300 0; do
+                ./BuildLinux.sh -dfr && break
+                [ "$wait" -eq 0 ] && exit 1
+                echo "Building deps failed, retrying in ${wait}s"
+                sleep "$wait"
+            done
             cd deps/build
             tar -czvf BambuStudio_dep_${{ inputs.os }}_$(date +"%Y%m%d").tar.gz destdir
 
