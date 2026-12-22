@@ -3,6 +3,7 @@
 #if defined(__WXGTK__)
 
 #include <gdk/gdk.h>
+#include <gtk/gtk.h>
 
 #ifdef wxHAVE_GDK_X11
 #include <gdk/gdkx.h>
@@ -45,6 +46,17 @@ bool is_running_on_wayland()
 bool is_running_on_x11()
 {
     return get_linux_display_backend() == LinuxDisplayBackend::X11;
+}
+
+void suppress_server_side_decorations(GtkWidget *toplevel)
+{
+#ifdef wxHAVE_GDK_WAYLAND
+    GdkWindow *window = toplevel ? gtk_widget_get_window(toplevel) : nullptr;
+    if (window && GDK_IS_WAYLAND_WINDOW(window))
+        gdk_wayland_window_announce_csd(window);
+#else
+    (void) toplevel;
+#endif
 }
 
 } // namespace GUI

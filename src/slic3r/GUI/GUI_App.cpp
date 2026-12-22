@@ -20,6 +20,7 @@
 #include <wx/language.h>
 #include <wx/string.h>
 #include <wx/weakref.h>
+#include <wx/stopwatch.h>
 
 // Localization headers: include libslic3r version first so everything in this file
 // uses the slic3r/GUI version (the macros will take precedence over the functions).
@@ -340,6 +341,43 @@ public:
         // draw logo and constant info text
         Decorate(m_main_bitmap);
         wxGetApp().UpdateFrameDarkUI(this);
+
+        // Replace the plain background passed to the base class, so that the very
+        // first frame already shows the logo.
+        set_bitmap(m_main_bitmap);
+
+        m_window->Bind(wxEVT_PAINT, [this](wxPaintEvent& evt) {
+            m_painted = true;
+            evt.Skip(); // the actual drawing is done by wxSplashScreenWindow
+        });
+
+#ifdef __WXGTK__
+        suppress_server_side_decorations(GetHandle());
+#endif
+    }
+
+    // Process events until the current content has really been drawn. On Wayland a
+    // window can only be painted after the compositor has answered the initial map
+    // request, and wxWindow::Update() does nothing, so a single wxYield() may return
+    // before anything is drawn and leave the splash empty while the main thread loads.
+    // Takes a weak reference as the user can close the splash by clicking on it.
+    static void WaitUntilPainted(wxWeakRef<BBLSplashScreen>& scrn)
+    {
+        if (!scrn)
+            return;
+
+        // Never hold up the startup for long, e.g. if the compositor doesn't send
+        // frame events because the splash isn't visible.
+        constexpr long timeout_ms = 1000;
+
+        scrn->m_painted = false;
+        scrn->m_window->Refresh();
+        wxStopWatch timer;
+        wxYield();
+        while (scrn && !scrn->m_painted && timer.Time() < timeout_ms) {
+            wxMilliSleep(5);
+            wxYield();
+        }
     }
 
     void SetText(const wxString& text)
@@ -488,6 +526,7 @@ private:
     wxFont      m_action_font;
     int         m_action_line_y_position;
     float       m_scale {1.0};
+    bool        m_painted {false};
 
     struct ConstantText
     {
@@ -3623,22 +3662,12 @@ bool GUI_App::on_init_inner()
         BOOST_LOG_TRIVIAL(info) << "begin to show the splash screen...";
         //BBS use BBL splashScreen
         scrn = new BBLSplashScreen(bmp, wxSPLASH_CENTRE_ON_SCREEN, 0, splashscreen_pos);
-        // Process pending paint events so the splash is drawn immediately on all
-        // platforms. Without this, GTK never paints the window before the heavy
-        // loading work begins, leaving a black window until the app is ready.
-        wxYield();
-        // wxSplashScreen closes itself on a mouse click or key press, so it may
-        // already be gone once wxYield() has processed pending events.
-        if (scrn) {
-            scrn->Raise();
-            scrn->Update();
-            scrn->SetText(_L("Loading configuration")+ dots);
-            // BBLSplashScreen::SetText() does not force a repaint on non-macOS.
-            // Refresh() + Update() ensure the first status line is visible before
-            // the heavy startup work begins.
-            scrn->Refresh();
-            scrn->Update();
-        }
+        scrn->Raise();
+        scrn->SetText(_L("Loading configuration") + dots);
+        // Make sure the splash is on screen before the heavy startup work blocks the
+        // main thread. It may be gone afterwards: wxSplashScreen closes itself on a
+        // mouse click or key press.
+        BBLSplashScreen::WaitUntilPainted(scrn);
     }
 
     BOOST_LOG_TRIVIAL(info) << "loading systen presets...";
