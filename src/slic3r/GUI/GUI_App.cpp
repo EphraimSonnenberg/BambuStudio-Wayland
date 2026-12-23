@@ -390,7 +390,7 @@ public:
             memDC.SelectObject(bitmap);
             memDC.SetFont(m_action_font);
             memDC.SetTextForeground(StateColor::darkModeColorFor(wxColour(144, 144, 144)));
-            int width = bitmap.GetWidth();
+            int width = bitmap.GetLogicalWidth();
             int text_height = memDC.GetTextExtent(text).GetHeight();
             int text_width = memDC.GetTextExtent(text).GetWidth();
             wxRect text_rect(wxPoint(0, m_action_line_y_position), wxPoint(width, m_action_line_y_position + text_height));
@@ -414,7 +414,7 @@ public:
         wxMemoryDC memDc(bmp);
 
         int top_margin = FromDIP(75 * m_scale);
-        int width = bmp.GetWidth();
+        int width = bmp.GetLogicalWidth();
 
         // draw title and version
         int text_padding = FromDIP(3 * m_scale);
@@ -450,7 +450,11 @@ public:
         int logo_margin = FromDIP(72 * m_scale);
         int logo_size = FromDIP(122 * m_scale);
         int logo_width = FromDIP(94 * m_scale);
-        wxBitmap logo_bmp = *bmp_cache.load_svg("splash_logo", logo_size, logo_size);
+        const double bmp_scale = bmp.GetScaleFactor();
+        const int logo_pixels = int(logo_size * bmp_scale + 0.5);
+        wxBitmap logo_bmp = *bmp_cache.load_svg("splash_logo", logo_pixels, logo_pixels);
+        if (bmp_scale != 1.0)
+            logo_bmp.SetScaleFactor(bmp_scale);
         int logo_y = top_margin + title_rect.GetHeight() + logo_margin;
         memDc.DrawBitmap(logo_bmp, (width - logo_width) / 2, logo_y, true);
 
@@ -464,8 +468,19 @@ public:
         int width = FromDIP(480, nullptr);
         int height = FromDIP(480, nullptr);
 
+#ifdef __WXGTK__
+        // GTK window sizes are in logical pixels. Use a bitmap with the resolution of the
+        // sharpest monitor, otherwise the splash gets upscaled and looks pixelated on
+        // scaled displays. The window doesn't exist yet and Wayland decides where it goes.
+        double scale = 1.0;
+        for (unsigned int i = 0; i < wxDisplay::GetCount(); ++i)
+            scale = std::max(scale, wxDisplay(i).GetScaleFactor());
+        wxBitmap new_bmp;
+        new_bmp.CreateWithLogicalSize(wxSize(width, height), scale);
+#else
         wxImage image(width, height);
         wxBitmap new_bmp(image);
+#endif
 
         wxMemoryDC memDC;
         memDC.SelectObject(new_bmp);
